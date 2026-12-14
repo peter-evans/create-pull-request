@@ -16,7 +16,7 @@ export type Commit = {
   changes: {
     mode: string
     dstSha: string
-    status: 'A' | 'M' | 'D'
+    status: 'A' | 'M' | 'D' | 'T'
     path: string
   }[]
   unparsedChanges: string[]
@@ -181,29 +181,32 @@ export class GitCommandManager {
     const endOfBodyIndex = lines.lastIndexOf(endOfBody)
     const detailLines = lines.slice(0, endOfBodyIndex)
 
+    const changes: Commit['changes'] = []
     const unparsedChanges: string[] = []
-    return <Commit>{
+    for (const line of lines.slice(endOfBodyIndex + 2, -1)) {
+      const change = line.match(
+        /^:(\d{6}) (\d{6}) (?:\w{40}|\w{64}) (\w{40}|\w{64}) ([AMDT])\s+(.*)$/
+      )
+      if (change) {
+        changes.push({
+          mode: change[4] === 'D' ? change[1] : change[2],
+          dstSha: change[3],
+          status: change[4] as Commit['changes'][number]['status'],
+          path: change[5]
+        })
+      } else {
+        unparsedChanges.push(line)
+      }
+    }
+
+    return {
       sha: detailLines[0],
       tree: detailLines[1],
       parents: detailLines[2].split(' '),
       signed: detailLines[3] !== 'N',
       subject: detailLines[4],
       body: detailLines.slice(5, endOfBodyIndex).join('\n'),
-      changes: lines.slice(endOfBodyIndex + 2, -1).map(line => {
-        const change = line.match(
-          /^:(\d{6}) (\d{6}) (?:\w{40}|\w{64}) (\w{40}|\w{64}) ([AMD])\s+(.*)$/
-        )
-        if (change) {
-          return {
-            mode: change[4] === 'D' ? change[1] : change[2],
-            dstSha: change[3],
-            status: change[4],
-            path: change[5]
-          }
-        } else {
-          unparsedChanges.push(line)
-        }
-      }),
+      changes: changes,
       unparsedChanges: unparsedChanges
     }
   }

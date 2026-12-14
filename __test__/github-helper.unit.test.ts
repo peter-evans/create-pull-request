@@ -179,4 +179,93 @@ describe('github-helper unit tests', () => {
     })
     expect(gitApi.createRef).not.toHaveBeenCalled()
   })
+
+  test('pushSignedCommits creates a blob with the new mode for a file type change', async () => {
+    const {git: gitApi} = mockOctokit.rest
+    gitApi.createBlob.mockResolvedValue({
+      data: {sha: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'}
+    })
+    gitApi.createTree.mockResolvedValue({
+      data: {sha: 'dddddddddddddddddddddddddddddddddddddddd'}
+    })
+    gitApi.createCommit.mockResolvedValue({
+      data: {
+        sha: 'ffffffffffffffffffffffffffffffffffffffff',
+        tree: {sha: 'dddddddddddddddddddddddddddddddddddddddd'},
+        verification: {verified: true, reason: 'valid'}
+      }
+    })
+    gitApi.getRef.mockRejectedValue(new Error('Not Found'))
+    gitApi.createRef.mockResolvedValue({})
+    const git = {
+      showFileAtRefBase64: jest.fn().mockResolvedValue('dGFyZ2V0LnR4dA==')
+    }
+
+    const helper = new GitHubHelper('github.com', 'token')
+    const commit = makeCommit([
+      {
+        mode: '120000',
+        dstSha: '3333333333333333333333333333333333333333',
+        status: 'T',
+        path: 'link'
+      }
+    ])
+
+    await helper.pushSignedCommits(
+      git as unknown as GitCommandManager,
+      [commit],
+      makeCommit([]),
+      '/repo',
+      'owner/repo',
+      'branch'
+    )
+
+    expect(git.showFileAtRefBase64).toHaveBeenCalledWith(commit.sha, 'link')
+    const {tree} = gitApi.createTree.mock.calls[0][0]
+    expect(tree).toEqual([
+      {
+        path: 'link',
+        mode: '120000',
+        sha: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+        type: 'blob'
+      }
+    ])
+  })
+
+  test('pushSignedCommits fails before creating any objects when a commit has unexpected diff entries', async () => {
+    const {git: gitApi} = mockOctokit.rest
+    const git = {
+      showFileAtRefBase64: jest.fn().mockResolvedValue('Y29udGVudA==')
+    }
+    const unparsedChange = `::100644 100644 100644 ${'1'.repeat(40)} ${'2'.repeat(40)} ${'3'.repeat(40)} MM\tconflicted.txt`
+    const commit = makeCommit([
+      {
+        mode: '100644',
+        dstSha: '4444444444444444444444444444444444444444',
+        status: 'M',
+        path: 'parsed.txt'
+      }
+    ])
+    commit.unparsedChanges = [unparsedChange]
+
+    const helper = new GitHubHelper('github.com', 'token')
+
+    await expect(
+      helper.pushSignedCommits(
+        git as unknown as GitCommandManager,
+        [commit],
+        makeCommit([]),
+        '/repo',
+        'owner/repo',
+        'branch'
+      )
+    ).rejects.toThrow(
+      `Unable to create signed commits because local commit ${commit.sha} contains unexpected diff entries: ${unparsedChange}`
+    )
+    expect(gitApi.createBlob).not.toHaveBeenCalled()
+    expect(gitApi.createTree).not.toHaveBeenCalled()
+    expect(gitApi.createCommit).not.toHaveBeenCalled()
+    expect(gitApi.createRef).not.toHaveBeenCalled()
+    expect(gitApi.updateRef).not.toHaveBeenCalled()
+  })
 })
