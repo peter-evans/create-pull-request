@@ -470,7 +470,7 @@ function createPullRequest(inputs) {
             if (inputs.branchSuffix) {
                 switch (inputs.branchSuffix) {
                     case 'short-commit-hash':
-                        // Suffix with the short SHA1 hash
+                        // Suffix with the short commit hash
                         inputs.branch = `${inputs.branch}-${yield git.revParse('HEAD', [
                             '--short'
                         ])}`;
@@ -796,7 +796,22 @@ class GitCommandManager {
             const lines = output.stdout.split('\n');
             const endOfBodyIndex = lines.lastIndexOf(endOfBody);
             const detailLines = lines.slice(0, endOfBodyIndex);
+            const changes = [];
             const unparsedChanges = [];
+            for (const line of lines.slice(endOfBodyIndex + 2, -1)) {
+                const change = line.match(/^:(\d{6}) (\d{6}) (?:\w{40}|\w{64}) (\w{40}|\w{64}) ([AMDT])\s+(.*)$/);
+                if (change) {
+                    changes.push({
+                        mode: change[4] === 'D' ? change[1] : change[2],
+                        dstSha: change[3],
+                        status: change[4],
+                        path: change[5]
+                    });
+                }
+                else {
+                    unparsedChanges.push(line);
+                }
+            }
             return {
                 sha: detailLines[0],
                 tree: detailLines[1],
@@ -804,20 +819,7 @@ class GitCommandManager {
                 signed: detailLines[3] !== 'N',
                 subject: detailLines[4],
                 body: detailLines.slice(5, endOfBodyIndex).join('\n'),
-                changes: lines.slice(endOfBodyIndex + 2, -1).map(line => {
-                    const change = line.match(/^:(\d{6}) (\d{6}) (?:\w{40}|\w{64}) (\w{40}|\w{64}) ([AMD])\s+(.*)$/);
-                    if (change) {
-                        return {
-                            mode: change[4] === 'D' ? change[1] : change[2],
-                            dstSha: change[3],
-                            status: change[4],
-                            path: change[5]
-                        };
-                    }
-                    else {
-                        unparsedChanges.push(line);
-                    }
-                }),
+                changes: changes,
                 unparsedChanges: unparsedChanges
             };
         });
@@ -1554,6 +1556,12 @@ class GitHubHelper {
     }
     pushSignedCommits(git, branchCommits, baseCommit, repoPath, branchRepository, branch) {
         return __awaiter(this, void 0, void 0, function* () {
+            // Fail early rather than silently dropping changes from the signed commits
+            for (const commit of branchCommits) {
+                if (commit.unparsedChanges.length > 0) {
+                    throw new Error(`Unable to create signed commits because local commit ${commit.sha} contains unexpected diff entries: ${commit.unparsedChanges.join(', ')}`);
+                }
+            }
             let headCommit = {
                 sha: baseCommit.sha,
                 tree: baseCommit.tree,
@@ -1587,7 +1595,7 @@ class GitHubHelper {
                     }
                     else {
                         let sha = null;
-                        if (status === 'A' || status === 'M') {
+                        if (status !== 'D') {
                             try {
                                 const { data: blob } = yield blobCreationLimit(() => __awaiter(this, void 0, void 0, function* () {
                                     return this.octokit.rest.git.createBlob(Object.assign(Object.assign({}, repository), { content: yield git.showFileAtRefBase64(commit.sha, path), encoding: 'base64' }));
