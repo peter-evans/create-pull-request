@@ -298,6 +298,14 @@ export class GitHubHelper {
     branchRepository: string,
     branch: string
   ): Promise<CommitResponse> {
+    // Fail early rather than silently dropping changes from the signed commits
+    for (const commit of branchCommits) {
+      if (commit.unparsedChanges.length > 0) {
+        throw new Error(
+          `Unable to create signed commits because local commit ${commit.sha} contains unexpected diff entries: ${commit.unparsedChanges.join(', ')}`
+        )
+      }
+    }
     let headCommit: CommitResponse = {
       sha: baseCommit.sha,
       tree: baseCommit.tree,
@@ -344,7 +352,7 @@ export class GitHubHelper {
             }
           } else {
             let sha: string | null = null
-            if (status === 'A' || status === 'M') {
+            if (status !== 'D') {
               try {
                 const {data: blob} = await blobCreationLimit(async () =>
                   this.octokit.rest.git.createBlob({

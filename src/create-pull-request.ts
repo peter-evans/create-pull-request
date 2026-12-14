@@ -141,7 +141,7 @@ export async function createPullRequest(inputs: Inputs): Promise<void> {
     if (inputs.branchSuffix) {
       switch (inputs.branchSuffix) {
         case 'short-commit-hash':
-          // Suffix with the short SHA1 hash
+          // Suffix with the short commit hash
           inputs.branch = `${inputs.branch}-${await git.revParse('HEAD', [
             '--short'
           ])}`
