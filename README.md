@@ -74,6 +74,7 @@ All inputs are **optional**. If not set, sensible defaults will be used.
 | `milestone` | The number of the milestone to associate this pull request with. | |
 | `draft` | Create a [draft pull request](https://docs.github.com/en/github/collaborating-with-issues-and-pull-requests/about-pull-requests#draft-pull-requests). Valid values are `true` (only on create), `always-true` (on create and update), and `false`.  | `false` |
 | `maintainer-can-modify` | Indicates whether [maintainers can modify](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/allowing-changes-to-a-pull-request-branch-created-from-a-fork) the pull request. | `true` |
+| `include-line-ranges` | Collect changed text line ranges for downstream checks. | `false` |
 
 #### token
 
@@ -143,6 +144,7 @@ The following outputs can be used by subsequent workflow steps.
 - `pull-request-number` - The pull request number.
 - `pull-request-url` - The URL of the pull request.
 - `pull-request-operation` - The pull request operation performed by the action, `created`, `updated`, `closed` or `none`.
+- `pull-request-line-ranges` - With `include-line-ranges: true`, JSON for checks that need to annotate changed lines, e.g. `[{"path":"src/app.ts","added":[[8,10]],"removed":[[8,8]]}]`. Each pair is an inclusive, one-based range on the new or old side respectively. A local three-dot diff uses the checked-out base and generated branch commits. Renames are represented as deletion and addition. Binary and mode-only changes have no text ranges. The output is unset when there is no pull request, the merge base is unavailable, the diff exceeds 1 MiB or the JSON exceeds 64 KiB. Treat paths as untrusted data and pass the output through an environment variable rather than interpolating it into a shell script.
 - `pull-request-head-sha` - The commit SHA of the pull request branch.
 - `pull-request-branch` - The branch name of the pull request.
 - `pull-request-commits-verified` - Whether GitHub considers the signature of the branch's commits to be verified; `true` or `false`.

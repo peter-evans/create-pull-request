@@ -7,6 +7,7 @@ import {
 import {GitHubHelper} from './github-helper'
 import {GitCommandManager} from './git-command-manager'
 import {GitConfigHelper} from './git-config-helper'
+import {getLineRanges} from './line-ranges'
 import * as utils from './utils'
 
 export interface Inputs {
@@ -23,6 +24,7 @@ export interface Inputs {
   branchSuffix: string
   base: string
   pushToFork: string
+  includeLineRanges: boolean
   signCommits: boolean
   title: string
   body: string
@@ -254,6 +256,20 @@ export async function createPullRequest(inputs: Inputs): Promise<void> {
       )
       outputs.set('pull-request-number', pull.number.toString())
       outputs.set('pull-request-url', pull.html_url)
+      if (inputs.includeLineRanges) {
+        const ranges = await getLineRanges(
+          repoPath,
+          result.baseCommit.sha,
+          result.headSha
+        )
+        if (ranges !== undefined) {
+          core.setOutput('pull-request-line-ranges', ranges)
+        } else {
+          core.warning(
+            'Pull request line ranges unavailable or over the size limit.'
+          )
+        }
+      }
       if (pull.created) {
         outputs.set('pull-request-operation', 'created')
       } else if (result.action == 'updated') {
