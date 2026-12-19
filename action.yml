@@ -82,7 +82,12 @@ inputs:
   maintainer-can-modify:
     description: 'Indicates whether maintainers can modify the pull request.'
     default: true
+  include-line-ranges:
+    description: 'Report changed text line ranges for the pull request.'
+    default: false
 outputs:
+  pull-request-line-ranges:
+    description: 'JSON array of changed text line ranges when requested and available.'
   pull-request-number:
     description: 'The pull request number'
   pull-request-url:
