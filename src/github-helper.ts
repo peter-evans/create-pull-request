@@ -188,6 +188,27 @@ export class GitHubHelper {
     }
   }
 
+  // Returns the number of the open pull request for the head branch and base,
+  // or undefined if there is none.
+  async findOpenPullNumber(
+    baseRepository: string,
+    headRepository: string,
+    headBranch: string,
+    baseBranch: string
+  ): Promise<number | undefined> {
+    const [headOwner] = headRepository.split('/')
+    try {
+      return await this.getPullNumber(
+        baseRepository,
+        `${headOwner}:${headBranch}`,
+        baseBranch
+      )
+    } catch (e) {
+      core.debug(utils.getErrorMessage(e))
+      return undefined
+    }
+  }
+
   async getRepositoryParent(headRepository: string): Promise<string | null> {
     const {data: headRepo} = await this.octokit.rest.repos.get({
       ...this.parseRepository(headRepository)

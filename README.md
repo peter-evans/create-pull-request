@@ -140,7 +140,7 @@ For self-hosted runners behind a corporate proxy set the `https_proxy` environme
 
 The following outputs can be used by subsequent workflow steps.
 
-- `pull-request-number` - The pull request number.
+- `pull-request-number` - The pull request number. When the operation is `closed`, the number of the pull request that was closed, if one was found.
 - `pull-request-url` - The URL of the pull request.
 - `pull-request-operation` - The pull request operation performed by the action, `created`, `updated`, `closed` or `none`.
 - `pull-request-head-sha` - The commit SHA of the pull request branch.

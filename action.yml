@@ -84,7 +84,7 @@ inputs:
     default: true
 outputs:
   pull-request-number:
-    description: 'The pull request number'
+    description: 'The pull request number. When the operation is `closed`, the number of the pull request that was closed, if one was found.'
   pull-request-url:
     description: 'The URL of the pull request.'
   pull-request-operation:

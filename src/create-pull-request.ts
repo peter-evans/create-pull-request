@@ -273,6 +273,22 @@ export async function createPullRequest(inputs: Inputs): Promise<void> {
           `Branch '${inputs.branch}' no longer differs from base branch '${inputs.base}'`
         )
         if (inputs.deleteBranch) {
+          // Deleting the branch closes the pull request, so look up its
+          // number first to make it available as an output.
+          try {
+            const closedPullNumber = await ghPull.findOpenPullNumber(
+              baseRemote.repository,
+              branchRepository,
+              inputs.branch,
+              inputs.base
+            )
+            if (closedPullNumber !== undefined) {
+              outputs.set('pull-request-number', closedPullNumber.toString())
+            }
+          } catch (e) {
+            core.warning('Failed to find the pull request being closed.')
+            core.debug(utils.getErrorMessage(e))
+          }
           core.info(`Deleting branch '${inputs.branch}'`)
           await git.push([
             '--delete',
