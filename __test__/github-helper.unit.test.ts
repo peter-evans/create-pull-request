@@ -13,6 +13,9 @@ const mockOctokit = {
     },
     repos: {
       getBranch: jest.fn()
+    },
+    pulls: {
+      list: jest.fn()
     }
   }
 }
@@ -42,6 +45,39 @@ function makeCommit(changes: Commit['changes']): Commit {
 describe('github-helper unit tests', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+  })
+
+  test('findOpenPullNumber returns the number of the open pull request for the branch', async () => {
+    mockOctokit.rest.pulls.list.mockResolvedValue({data: [{number: 42}]})
+    const helper = new GitHubHelper('github.com', 'token')
+    const number = await helper.findOpenPullNumber(
+      'owner/repo',
+      'owner/repo',
+      'cpr-branch',
+      'main'
+    )
+    expect(number).toBe(42)
+    expect(mockOctokit.rest.pulls.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        owner: 'owner',
+        repo: 'repo',
+        state: 'open',
+        head: 'owner:cpr-branch',
+        base: 'main'
+      })
+    )
+  })
+
+  test('findOpenPullNumber returns undefined when no pull request is found', async () => {
+    mockOctokit.rest.pulls.list.mockRejectedValue(new Error('boom'))
+    const helper = new GitHubHelper('github.com', 'token')
+    const number = await helper.findOpenPullNumber(
+      'owner/repo',
+      'owner/repo',
+      'cpr-branch',
+      'main'
+    )
+    expect(number).toBeUndefined()
   })
 
   test('pushSignedCommits deletes a removed submodule instead of pointing it at the null sha', async () => {
