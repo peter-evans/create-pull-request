@@ -1385,6 +1385,13 @@ const ERROR_PR_ALREADY_EXISTS = 'A pull request already exists for';
 const ERROR_PR_REVIEW_TOKEN_SCOPE = 'Validation Failed: "Could not resolve to a node with the global id of';
 const ERROR_PR_FORK_COLLAB = `Fork collab can't be granted by someone without permission`;
 const blobCreationLimit = (0, p_limit_1.default)(8);
+// If the connection drops partway through a reply, Octokit returns the text
+// that it has, not an error
+function getSha({ sha }) {
+    if (!sha)
+        throw new Error('Failed to read the reply from GitHub');
+    return sha;
+}
 class GitHubHelper {
     constructor(githubServerHostname, token) {
         const options = {};
@@ -1600,7 +1607,7 @@ class GitHubHelper {
                                 const { data: blob } = yield blobCreationLimit(() => __awaiter(this, void 0, void 0, function* () {
                                     return this.octokit.rest.git.createBlob(Object.assign(Object.assign({}, repository), { content: yield git.showFileAtRefBase64(commit.sha, path), encoding: 'base64' }));
                                 }));
-                                sha = blob.sha;
+                                sha = getSha(blob);
                             }
                             catch (error) {
                                 core.error(`Error creating blob for file '${path}': ${utils.getErrorMessage(error)}`);
@@ -1621,7 +1628,7 @@ class GitHubHelper {
                 core.info(`Creating tree for local commit ${commit.sha}`);
                 for (let i = 0; i < chunkedTreeObjects.length; i++) {
                     const { data: tree } = yield this.octokit.rest.git.createTree(Object.assign(Object.assign({}, repository), { base_tree: treeSha, tree: chunkedTreeObjects[i] }));
-                    treeSha = tree.sha;
+                    treeSha = getSha(tree);
                     if (chunkedTreeObjects.length > 1) {
                         core.info(`Created tree ${treeSha} of multipart tree (${i + 1} of ${chunkedTreeObjects.length})`);
                     }

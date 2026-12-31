@@ -21,6 +21,8 @@ jest.mock('../lib/octokit-client', () => ({
   throttleOptions: {},
   retryOptions: {}
 }))
+// Stops the errors that these tests cause from being shown on the CI run
+jest.mock('@actions/core')
 jest.mock('@octokit/request-error', () => ({RequestError: class {}}))
 jest.mock('p-limit', () => () => (fn: () => unknown) => fn())
 
@@ -268,4 +270,54 @@ describe('github-helper unit tests', () => {
     expect(gitApi.createRef).not.toHaveBeenCalled()
     expect(gitApi.updateRef).not.toHaveBeenCalled()
   })
+
+  test.each(['createBlob', 'createTree'] as const)(
+    'pushSignedCommits fails when the connection drops partway through the reply to %s',
+    async request => {
+      const {git: gitApi} = mockOctokit.rest
+      gitApi.createBlob.mockResolvedValue({
+        data: {sha: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'}
+      })
+      gitApi.createTree.mockResolvedValue({
+        data: {sha: 'dddddddddddddddddddddddddddddddddddddddd'}
+      })
+      gitApi.createCommit.mockResolvedValue({
+        data: {
+          sha: 'ffffffffffffffffffffffffffffffffffffffff',
+          tree: {sha: 'dddddddddddddddddddddddddddddddddddddddd'},
+          verification: {verified: true, reason: 'valid'}
+        }
+      })
+      gitApi.getRef.mockRejectedValue(new Error('Not Found'))
+      gitApi.createRef.mockResolvedValue({})
+      // What Octokit returns when it can't read a reply to the end
+      gitApi[request].mockResolvedValueOnce({data: ''})
+      const git = {
+        showFileAtRefBase64: jest.fn().mockResolvedValue('Y29udGVudA==')
+      }
+      // Enough changes for two trees, where the second is based on the first
+      const commit = makeCommit(
+        Array.from({length: 101}, (_, i) => ({
+          mode: '100644',
+          dstSha: '5555555555555555555555555555555555555555',
+          status: 'M',
+          path: `file-${i}.txt`
+        }))
+      )
+
+      const helper = new GitHubHelper('github.com', 'token')
+
+      await expect(
+        helper.pushSignedCommits(
+          git as unknown as GitCommandManager,
+          [commit],
+          makeCommit([]),
+          '/repo',
+          'owner/repo',
+          'branch'
+        )
+      ).rejects.toThrow('Failed to read the reply from GitHub')
+      expect(gitApi.createCommit).not.toHaveBeenCalled()
+    }
+  )
 })

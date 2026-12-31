@@ -44,6 +44,13 @@ type TreeObject = {
   type: 'blob' | 'commit'
 }
 
+// If the connection drops partway through a reply, Octokit returns the text
+// that it has, not an error
+function getSha({sha}: {sha?: string}): string {
+  if (!sha) throw new Error('Failed to read the reply from GitHub')
+  return sha
+}
+
 export class GitHubHelper {
   private octokit: InstanceType<typeof Octokit>
 
@@ -361,7 +368,7 @@ export class GitHubHelper {
                     encoding: 'base64'
                   })
                 )
-                sha = blob.sha
+                sha = getSha(blob)
               } catch (error) {
                 core.error(
                   `Error creating blob for file '${path}': ${utils.getErrorMessage(error)}`
@@ -395,7 +402,7 @@ export class GitHubHelper {
           base_tree: treeSha,
           tree: chunkedTreeObjects[i]
         })
-        treeSha = tree.sha
+        treeSha = getSha(tree)
         if (chunkedTreeObjects.length > 1) {
           core.info(
             `Created tree ${treeSha} of multipart tree (${i + 1} of ${chunkedTreeObjects.length})`
