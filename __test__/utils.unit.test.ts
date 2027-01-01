@@ -73,6 +73,7 @@ describe('utils tests', () => {
     ['api.github.com', true],
     ['localhost,api.github.com', true],
     ['.github.com', true],
+    ['.api.github.com', true],
     ['github.com', false],
     ['*', false],
     ['*.github.com', false],
