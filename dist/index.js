@@ -1031,18 +1031,19 @@ class GitOutput {
         this.exitCode = 0;
     }
 }
-// Sends what Git prints to the log as plain text, because it includes things like commit messages
+// Sends what Git and its hooks print to the log. It can include things like commit messages, so some
+// workflow commands don't work in it.
 const logStream = () => {
     let end = '';
     return new stream_1.default.Writable({
         write(chunk, _, next) {
-            // latin1 keeps every byte as it is. '::' and '##[' can be split between two chunks,
+            // latin1 keeps every byte as it is. A command can be split between two chunks,
             // so this looks at the end of the last one too.
             const text = utils
-                .escapeCommands(end + chunk.toString('latin1'))
+                .escapeUnsafeCommands(end + chunk.toString('latin1'))
                 .slice(end.length);
             process.stdout.write(text, 'latin1');
-            end = (end + text).slice(-2);
+            end = (end + text).slice(-'##[stop-command'.length);
             next();
         }
     });
@@ -1990,6 +1991,7 @@ exports.secondsSinceEpoch = secondsSinceEpoch;
 exports.randomString = randomString;
 exports.parseDisplayNameEmail = parseDisplayNameEmail;
 exports.escapeCommands = escapeCommands;
+exports.escapeUnsafeCommands = escapeUnsafeCommands;
 exports.fileExistsSync = fileExistsSync;
 exports.readFile = readFile;
 exports.getErrorMessage = getErrorMessage;
@@ -2072,6 +2074,13 @@ function parseDisplayNameEmail(displayNameEmail) {
 // Use it for anything in the log that comes from somewhere else, such as file names.
 function escapeCommands(text) {
     return text.replace(/:(?=:)|##(?=\[)/g, '$& ');
+}
+// Breaks only the workflow commands that set outputs, state or the environment, add a problem matcher,
+// or turn commands off.
+// Git hooks can use the others, such as '::error::' and '::add-mask::'. The space goes before the last
+// letter of the name, because the rest of it could already be in the log.
+function escapeUnsafeCommands(text) {
+    return text.replace(/(?:::|##\[)(?:set-outpu(?=t)|save-stat(?=e)|set-en(?=v)|add-pat(?=h)|add-matche(?=r)|stop-command(?=s))/gi, '$& ');
 }
 function fileExistsSync(path) {
     if (!path) {

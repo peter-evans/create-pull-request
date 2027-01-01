@@ -433,18 +433,19 @@ class GitOutput {
   exitCode = 0
 }
 
-// Sends what Git prints to the log as plain text, because it includes things like commit messages
+// Sends what Git and its hooks print to the log. It can include things like commit messages, so some
+// workflow commands don't work in it.
 export const logStream = (): Writable => {
   let end = ''
   return new stream.Writable({
     write(chunk, _, next) {
-      // latin1 keeps every byte as it is. '::' and '##[' can be split between two chunks,
+      // latin1 keeps every byte as it is. A command can be split between two chunks,
       // so this looks at the end of the last one too.
       const text = utils
-        .escapeCommands(end + chunk.toString('latin1'))
+        .escapeUnsafeCommands(end + chunk.toString('latin1'))
         .slice(end.length)
       process.stdout.write(text, 'latin1')
-      end = (end + text).slice(-2)
+      end = (end + text).slice(-'##[stop-command'.length)
       next()
     }
   })

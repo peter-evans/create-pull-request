@@ -175,9 +175,9 @@ describe('git-command-manager getCommit integration tests with temporary reposit
     expect(commit.unparsedChanges[0]).toMatch(/^::.* MM\tfile\.txt$/)
   })
 
-  it('tests that the log shows a commit message as plain text', async () => {
+  it('tests that commands in a commit message do not work in the log', async () => {
     const [git] = await createRepo()
-    const text = 'text\r::warning::text ##[warning]text é'
+    const text = 'text\r::set-output name=a::b ##[set-output name=a]b é'
     await git.exec([
       ...IDENTITY,
       'commit',
@@ -196,23 +196,44 @@ describe('git-command-manager getCommit integration tests with temporary reposit
       subject = (await git.getCommit('HEAD')).subject
     })
 
-    expect(log).toContain('text\r: :warning: :text ## [warning]text é')
+    expect(log).toContain(
+      'text\r::set-outpu t name=a::b ##[set-outpu t name=a]b é'
+    )
     expect(log).toMatch(/^\[command\].* show --raw /m)
-    expect(log).not.toMatch(/hidden|::|##\[/)
+    expect(log).not.toMatch(/hidden|set-output/)
     expect(stdout).toContain(text)
     expect(subject).toEqual(text)
+  })
+
+  it('tests that the log shows commands from Git hooks unchanged', async () => {
+    const [git, repoPath] = await createRepo()
+    const hooksPath = path.join(repoPath, '.git', 'hooks')
+    fs.mkdirSync(hooksPath, {recursive: true})
+    fs.writeFileSync(
+      path.join(hooksPath, 'pre-commit'),
+      '#!/bin/sh\necho "::error::a"\necho "::add-mask::b" >&2\n',
+      {mode: 0o755}
+    )
+
+    const log = await captureLog(() =>
+      git.exec([...IDENTITY, 'commit', '--allow-empty', '-m', 'message'])
+    )
+
+    expect(log).toContain('::error::a\n::add-mask::b\n')
   })
 })
 
 describe('logStream', () => {
-  it('tests text that is split between chunks', async () => {
-    const log = await captureLog(() => {
-      const stream = logStream()
-      for (const chunk of [':', ':a::b', '#', '#', '[c]']) {
-        stream.write(chunk)
-      }
-    })
+  it('tests commands that are split between chunks', async () => {
+    const text = '::set-output name=a::b ##[stop-commands]c'
+    for (let i = 1; i < text.length; i++) {
+      const log = await captureLog(() => {
+        const stream = logStream()
+        stream.write(text.slice(0, i))
+        stream.write(text.slice(i))
+      })
 
-    expect(log).toEqual(': :a: :b## [c]')
+      expect(log).toEqual('::set-outpu t name=a::b ##[stop-command s]c')
+    }
   })
 })
