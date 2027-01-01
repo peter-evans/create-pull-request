@@ -1,9 +1,26 @@
-import {GitCommandManager} from '../lib/git-command-manager'
+import {GitCommandManager, logStream} from '../lib/git-command-manager'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 
 const REPO_PATH = '/git/local/repos/test-base'
+
+// Returns what a function sends to the log, instead of printing it
+async function captureLog(fn: () => unknown): Promise<string> {
+  const chunks: Buffer[] = []
+  const write = jest
+    .spyOn(process.stdout, 'write')
+    .mockImplementation((text, encoding) => {
+      chunks.push(Buffer.from(text as string, encoding))
+      return true
+    })
+  try {
+    await fn()
+  } finally {
+    write.mockRestore()
+  }
+  return Buffer.concat(chunks).toString()
+}
 
 describe('git-command-manager integration tests', () => {
   let git: GitCommandManager
@@ -156,5 +173,46 @@ describe('git-command-manager getCommit integration tests with temporary reposit
     expect(commit.changes).toStrictEqual([])
     expect(commit.unparsedChanges).toHaveLength(1)
     expect(commit.unparsedChanges[0]).toMatch(/^::.* MM\tfile\.txt$/)
+  })
+
+  it('tests that the log shows a commit message as plain text', async () => {
+    const [git] = await createRepo()
+    const text = 'text\r::warning::text ##[warning]text é'
+    await git.exec([
+      ...IDENTITY,
+      'commit',
+      '--allow-empty',
+      '--cleanup=verbatim',
+      '-m',
+      text,
+      '-m',
+      `[command]hidden ${text}`
+    ])
+
+    let stdout = ''
+    let subject = ''
+    const log = await captureLog(async () => {
+      stdout = (await git.exec(['reset', '--hard'])).stdout
+      subject = (await git.getCommit('HEAD')).subject
+    })
+
+    expect(log).toContain('text\r: :warning: :text ## [warning]text é')
+    expect(log).toMatch(/^\[command\].* show --raw /m)
+    expect(log).not.toMatch(/hidden|::|##\[/)
+    expect(stdout).toContain(text)
+    expect(subject).toEqual(text)
+  })
+})
+
+describe('logStream', () => {
+  it('tests text that is split between chunks', async () => {
+    const log = await captureLog(() => {
+      const stream = logStream()
+      for (const chunk of [':', ':a::b', '#', '#', '[c]']) {
+        stream.write(chunk)
+      }
+    })
+
+    expect(log).toEqual(': :a: :b## [c]')
   })
 })

@@ -396,9 +396,16 @@ export class GitCommandManager {
     const stderr: Buffer[] = []
     let stderrLength = 0
 
+    const log = logStream()
+    if (suppressGitCmdOutput) {
+      // silent hides the command too
+      log.write(`[command]${this.gitPath} ${args.join(' ')}\n`)
+    }
+
     const options = {
       cwd: this.workingDirectory,
       env,
+      silent: suppressGitCmdOutput,
       ignoreReturnCode: allowAllExitCodes,
       listeners: {
         stdout: (data: Buffer) => {
@@ -410,8 +417,7 @@ export class GitCommandManager {
           stderrLength += data.length
         }
       },
-      outStream: outStreamHandler(process.stdout, suppressGitCmdOutput),
-      errStream: outStreamHandler(process.stderr, suppressGitCmdOutput)
+      outStream: log
     }
 
     result.exitCode = await exec.exec(`"${this.gitPath}"`, args, options)
@@ -427,22 +433,18 @@ class GitOutput {
   exitCode = 0
 }
 
-const outStreamHandler = (
-  outStream: Writable,
-  suppressGitCmdOutput: boolean
-): Writable => {
+// Sends what Git prints to the log as plain text, because it includes things like commit messages
+export const logStream = (): Writable => {
+  let end = ''
   return new stream.Writable({
     write(chunk, _, next) {
-      if (suppressGitCmdOutput) {
-        const lines = chunk.toString().trimEnd().split('\n')
-        for (const line of lines) {
-          if (line.startsWith('[command]')) {
-            outStream.write(`${line}\n`)
-          }
-        }
-      } else {
-        outStream.write(chunk)
-      }
+      // latin1 keeps every byte as it is. '::' and '##[' can be split between two chunks,
+      // so this looks at the end of the last one too.
+      const text = utils
+        .escapeCommands(end + chunk.toString('latin1'))
+        .slice(end.length)
+      process.stdout.write(text, 'latin1')
+      end = (end + text).slice(-2)
       next()
     }
   })

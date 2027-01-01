@@ -503,8 +503,8 @@ function createPullRequest(inputs) {
                 '-c',
                 `committer.email=${parsedCommitter.email}`
             ]);
-            core.info(`Configured git committer as '${parsedCommitter.name} <${parsedCommitter.email}>'`);
-            core.info(`Configured git author as '${parsedAuthor.name} <${parsedAuthor.email}>'`);
+            core.info(utils.escapeCommands(`Configured git committer as '${parsedCommitter.name} <${parsedCommitter.email}>'`));
+            core.info(utils.escapeCommands(`Configured git author as '${parsedAuthor.name} <${parsedAuthor.email}>'`));
             core.endGroup();
             // Action outputs
             const outputs = new Map();
@@ -671,7 +671,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.GitCommandManager = void 0;
+exports.logStream = exports.GitCommandManager = void 0;
 const exec = __importStar(__nccwpck_require__(5236));
 const io = __importStar(__nccwpck_require__(4994));
 const utils = __importStar(__nccwpck_require__(9277));
@@ -994,9 +994,15 @@ class GitCommandManager {
             let stdoutLength = 0;
             const stderr = [];
             let stderrLength = 0;
+            const log = (0, exports.logStream)();
+            if (suppressGitCmdOutput) {
+                // silent hides the command too
+                log.write(`[command]${this.gitPath} ${args.join(' ')}\n`);
+            }
             const options = {
                 cwd: this.workingDirectory,
                 env,
+                silent: suppressGitCmdOutput,
                 ignoreReturnCode: allowAllExitCodes,
                 listeners: {
                     stdout: (data) => {
@@ -1008,8 +1014,7 @@ class GitCommandManager {
                         stderrLength += data.length;
                     }
                 },
-                outStream: outStreamHandler(process.stdout, suppressGitCmdOutput),
-                errStream: outStreamHandler(process.stderr, suppressGitCmdOutput)
+                outStream: log
             };
             result.exitCode = yield exec.exec(`"${this.gitPath}"`, args, options);
             result.stdout = Buffer.concat(stdout, stdoutLength).toString(encoding);
@@ -1026,24 +1031,23 @@ class GitOutput {
         this.exitCode = 0;
     }
 }
-const outStreamHandler = (outStream, suppressGitCmdOutput) => {
+// Sends what Git prints to the log as plain text, because it includes things like commit messages
+const logStream = () => {
+    let end = '';
     return new stream_1.default.Writable({
         write(chunk, _, next) {
-            if (suppressGitCmdOutput) {
-                const lines = chunk.toString().trimEnd().split('\n');
-                for (const line of lines) {
-                    if (line.startsWith('[command]')) {
-                        outStream.write(`${line}\n`);
-                    }
-                }
-            }
-            else {
-                outStream.write(chunk);
-            }
+            // latin1 keeps every byte as it is. '::' and '##[' can be split between two chunks,
+            // so this looks at the end of the last one too.
+            const text = utils
+                .escapeCommands(end + chunk.toString('latin1'))
+                .slice(end.length);
+            process.stdout.write(text, 'latin1');
+            end = (end + text).slice(-2);
             next();
         }
     });
 };
+exports.logStream = logStream;
 
 
 /***/ },
@@ -1591,7 +1595,7 @@ class GitHubHelper {
                 const treeObjects = yield Promise.all(commit.changes.map((_a) => __awaiter(this, [_a], void 0, function* ({ path, mode, status, dstSha }) {
                     if (mode === '160000') {
                         // submodule
-                        core.info(`Creating tree object for submodule commit at '${path}' with status '${status}'`);
+                        core.info(`Creating tree object for submodule commit at '${utils.escapeCommands(path)}' with status '${status}'`);
                         return {
                             path,
                             mode,
@@ -1614,7 +1618,7 @@ class GitHubHelper {
                                 throw error;
                             }
                         }
-                        core.info(`Creating tree object for blob at '${path}' with status '${status}'`);
+                        core.info(`Creating tree object for blob at '${utils.escapeCommands(path)}' with status '${status}'`);
                         return {
                             path,
                             mode,
@@ -1985,6 +1989,7 @@ exports.isProxyBypassed = isProxyBypassed;
 exports.secondsSinceEpoch = secondsSinceEpoch;
 exports.randomString = randomString;
 exports.parseDisplayNameEmail = parseDisplayNameEmail;
+exports.escapeCommands = escapeCommands;
 exports.fileExistsSync = fileExistsSync;
 exports.readFile = readFile;
 exports.getErrorMessage = getErrorMessage;
@@ -2062,6 +2067,11 @@ function parseDisplayNameEmail(displayNameEmail) {
         name: name,
         email: email
     };
+}
+// Puts a space inside '::' and '##[', so that the runner never takes the text for a workflow command.
+// Use it for anything in the log that comes from somewhere else, such as file names.
+function escapeCommands(text) {
+    return text.replace(/:(?=:)|##(?=\[)/g, '$& ');
 }
 function fileExistsSync(path) {
     if (!path) {
