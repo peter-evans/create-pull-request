@@ -181,10 +181,14 @@ export async function createPullRequest(inputs: Inputs): Promise<void> {
       `committer.email=${parsedCommitter.email}`
     ])
     core.info(
-      `Configured git committer as '${parsedCommitter.name} <${parsedCommitter.email}>'`
+      utils.escapeCommands(
+        `Configured git committer as '${parsedCommitter.name} <${parsedCommitter.email}>'`
+      )
     )
     core.info(
-      `Configured git author as '${parsedAuthor.name} <${parsedAuthor.email}>'`
+      utils.escapeCommands(
+        `Configured git author as '${parsedAuthor.name} <${parsedAuthor.email}>'`
+      )
     )
     core.endGroup()
 
