@@ -51,6 +51,18 @@ export function getRemoteUrl(
     : `git@${hostname}:${repository}.git`
 }
 
+// Matches an exact hostname, or a suffix that starts with a dot.
+// Matching more than that would change the route for runners that use the proxy today.
+export function isProxyBypassed(hostname: string, noProxy = ''): boolean {
+  return noProxy
+    .split(',')
+    .some(
+      entry =>
+        entry === hostname ||
+        (entry.startsWith('.') && hostname.endsWith(entry.slice(1)))
+    )
+}
+
 export function secondsSinceEpoch(): number {
   const now = new Date()
   return Math.round(now.getTime() / 1000)

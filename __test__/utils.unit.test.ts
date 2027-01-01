@@ -69,6 +69,22 @@ describe('utils tests', () => {
     )
   })
 
+  test.each([
+    ['api.github.com', true],
+    ['localhost,api.github.com', true],
+    ['.github.com', true],
+    ['github.com', false],
+    ['*', false],
+    ['*.github.com', false],
+    ['api.github.com:443', false],
+    ['localhost, api.github.com', false],
+    ['API.GitHub.com', false],
+    ['', false],
+    [undefined, false]
+  ])('isProxyBypassed with no_proxy %p returns %p', (noProxy, expected) => {
+    expect(utils.isProxyBypassed('api.github.com', noProxy)).toEqual(expected)
+  })
+
   test('secondsSinceEpoch returns the number of seconds since the Epoch', async () => {
     const seconds = `${utils.secondsSinceEpoch()}`
     expect(seconds.length).toEqual(10)
