@@ -1,4 +1,5 @@
-import {GitCommandManager, logStream} from '../lib/git-command-manager'
+import {createOrUpdateBranch} from '../lib/create-or-update-branch'
+import {GitCommandManager} from '../lib/git-command-manager'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
@@ -84,6 +85,15 @@ describe('git-command-manager getCommit integration tests with temporary reposit
   async function commitAll(git: GitCommandManager, message: string) {
     await git.exec(['add', '-A'])
     await git.exec([...IDENTITY, 'commit', '-m', message])
+  }
+
+  async function commitEmpty(git: GitCommandManager, ...message: string[]) {
+    await git.exec([
+      ...IDENTITY,
+      'commit',
+      '--allow-empty',
+      ...message.flatMap(x => ['-m', x])
+    ])
   }
 
   afterAll(() => {
@@ -175,34 +185,31 @@ describe('git-command-manager getCommit integration tests with temporary reposit
     expect(commit.unparsedChanges[0]).toMatch(/^::.* MM\tfile\.txt$/)
   })
 
-  it('tests that commands in a commit message do not work in the log', async () => {
+  it('tests that the log does not show the commit that getCommit reads', async () => {
     const [git] = await createRepo()
-    const text = 'text\r::set-output name=a::b ##[set-output name=a]b é'
-    await git.exec([
-      ...IDENTITY,
-      'commit',
-      '--allow-empty',
-      '--cleanup=verbatim',
-      '-m',
-      text,
-      '-m',
-      `[command]hidden ${text}`
-    ])
+    await commitEmpty(git, 'title', '[command]body')
 
-    let stdout = ''
-    let subject = ''
-    const log = await captureLog(async () => {
-      stdout = (await git.exec(['reset', '--hard'])).stdout
-      subject = (await git.getCommit('HEAD')).subject
-    })
+    const log = await captureLog(() => git.getCommit('HEAD'))
 
-    expect(log).toContain(
-      'text\r::set-outpu t name=a::b ##[set-outpu t name=a]b é'
+    expect(log).toMatch(/^\[command\].* show --raw .*\n$/)
+    expect(log).not.toMatch(/title|body/)
+  })
+
+  it('tests that the log does not show the title of the newest commit', async () => {
+    const [git, repoPath] = await createRepo()
+    await commitEmpty(git, 'title')
+    await git.exec(['remote', 'add', 'origin', '.'])
+    await git.exec(['fetch', 'origin'])
+    // This isn't in the paths to add, so it has to be stashed
+    fs.writeFileSync(path.join(repoPath, 'other.txt'), 'other\n')
+
+    const log = await captureLog(() =>
+      createOrUpdateBranch(git, '', '', 'branch', 'origin', false, ['file.txt'])
     )
-    expect(log).toMatch(/^\[command\].* show --raw /m)
-    expect(log).not.toMatch(/hidden|set-output/)
-    expect(stdout).toContain(text)
-    expect(subject).toEqual(text)
+
+    expect(log).toContain('Saved working directory')
+    expect(log).toMatch(/^\[command\].* reset --hard /m)
+    expect(log).not.toContain('title')
   })
 
   it('tests that the log shows commands from Git hooks unchanged', async () => {
@@ -211,29 +218,12 @@ describe('git-command-manager getCommit integration tests with temporary reposit
     fs.mkdirSync(hooksPath, {recursive: true})
     fs.writeFileSync(
       path.join(hooksPath, 'pre-commit'),
-      '#!/bin/sh\necho "::error::a"\necho "::add-mask::b" >&2\n',
+      '#!/bin/sh\necho "::error::a"\necho "::set-output name=b::c" >&2\n',
       {mode: 0o755}
     )
 
-    const log = await captureLog(() =>
-      git.exec([...IDENTITY, 'commit', '--allow-empty', '-m', 'message'])
-    )
+    const log = await captureLog(() => commitEmpty(git, 'message'))
 
-    expect(log).toContain('::error::a\n::add-mask::b\n')
-  })
-})
-
-describe('logStream', () => {
-  it('tests commands that are split between chunks', async () => {
-    const text = '::set-output name=a::b ##[stop-commands]c'
-    for (let i = 1; i < text.length; i++) {
-      const log = await captureLog(() => {
-        const stream = logStream()
-        stream.write(text.slice(0, i))
-        stream.write(text.slice(i))
-      })
-
-      expect(log).toEqual('::set-outpu t name=a::b ##[stop-command s]c')
-    }
+    expect(log).toContain('::error::a\n::set-output name=b::c\n')
   })
 })

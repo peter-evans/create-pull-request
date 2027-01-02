@@ -107,23 +107,6 @@ export function parseDisplayNameEmail(
   }
 }
 
-// Puts a space inside '::' and '##[', so that the runner never takes the text for a workflow command.
-// Use it for anything in the log that comes from somewhere else, such as file names.
-export function escapeCommands(text: string): string {
-  return text.replace(/:(?=:)|##(?=\[)/g, '$& ')
-}
-
-// Breaks only the workflow commands that set outputs, state or the environment, add a problem matcher,
-// or turn commands off.
-// Git hooks can use the others, such as '::error::' and '::add-mask::'. The space goes before the last
-// letter of the name, because the rest of it could already be in the log.
-export function escapeUnsafeCommands(text: string): string {
-  return text.replace(
-    /(?:::|##\[)(?:set-outpu(?=t)|save-stat(?=e)|set-en(?=v)|add-pat(?=h)|add-matche(?=r)|stop-command(?=s))/gi,
-    '$& '
-  )
-}
-
 export function fileExistsSync(path: string): boolean {
   if (!path) {
     throw new Error("Arg 'path' must not be empty")
