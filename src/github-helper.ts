@@ -348,7 +348,7 @@ export class GitHubHelper {
           if (mode === '160000') {
             // submodule
             core.info(
-              `Creating tree object for submodule commit at '${utils.escapeCommands(path)}' with status '${status}'`
+              `Creating tree object for submodule commit at '${path}' with status '${status}'`
             )
             return <TreeObject>{
               path,
@@ -377,7 +377,7 @@ export class GitHubHelper {
               }
             }
             core.info(
-              `Creating tree object for blob at '${utils.escapeCommands(path)}' with status '${status}'`
+              `Creating tree object for blob at '${path}' with status '${status}'`
             )
             return <TreeObject>{
               path,

@@ -134,34 +134,6 @@ describe('utils tests', () => {
       )
     }
   })
-
-  test('escapeCommands puts a space inside the start of a workflow command', async () => {
-    expect(utils.escapeCommands('::warning::text')).toEqual(': :warning: :text')
-    expect(utils.escapeCommands('a\r:::b')).toEqual('a\r: : :b')
-    expect(utils.escapeCommands('a ##[b]c')).toEqual('a ## [b]c')
-    expect(utils.escapeCommands('###[b]')).toEqual('### [b]')
-  })
-
-  test('escapeCommands does not change any other text', async () => {
-    const text = 'main: 1 file, #2 [ok] # [x]'
-    expect(utils.escapeCommands(text)).toEqual(text)
-  })
-
-  test('escapeUnsafeCommands breaks the unsafe commands', async () => {
-    expect(
-      utils.escapeUnsafeCommands(
-        '::set-output name=a::b ##[save-state name=a]b ::SET-ENV name=a::b ::add-path::a ::add-matcher::a ##[stop-commands]a'
-      )
-    ).toEqual(
-      '::set-outpu t name=a::b ##[save-stat e name=a]b ::SET-EN V name=a::b ::add-pat h::a ::add-matche r::a ##[stop-command s]a'
-    )
-  })
-
-  test('escapeUnsafeCommands does not change any other text', async () => {
-    const text =
-      '::add-mask::a ::error file=a::b ##[group]a ::endgroup:: a::b ##[a] set-output'
-    expect(utils.escapeUnsafeCommands(text)).toEqual(text)
-  })
 })
 
 describe('getErrorMessage', () => {

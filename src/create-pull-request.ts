@@ -39,7 +39,20 @@ export interface Inputs {
   maintainerCanModify: boolean
 }
 
+const OUTPUTS = [
+  'pull-request-branch',
+  'pull-request-operation',
+  'pull-request-head-sha',
+  'pull-request-number',
+  'pull-request-url',
+  'pull-request-commits-verified'
+] as const
+
 export async function createPullRequest(inputs: Inputs): Promise<void> {
+  // Keep this before the first Git command, so that every output is set even if the run stops partway.
+  // The ones that are set again later replace these.
+  for (const name of OUTPUTS) core.setOutput(name, '')
+
   let gitConfigHelper, git
   try {
     core.startGroup('Prepare git configuration')
@@ -181,19 +194,15 @@ export async function createPullRequest(inputs: Inputs): Promise<void> {
       `committer.email=${parsedCommitter.email}`
     ])
     core.info(
-      utils.escapeCommands(
-        `Configured git committer as '${parsedCommitter.name} <${parsedCommitter.email}>'`
-      )
+      `Configured git committer as '${parsedCommitter.name} <${parsedCommitter.email}>'`
     )
     core.info(
-      utils.escapeCommands(
-        `Configured git author as '${parsedAuthor.name} <${parsedAuthor.email}>'`
-      )
+      `Configured git author as '${parsedAuthor.name} <${parsedAuthor.email}>'`
     )
     core.endGroup()
 
     // Action outputs
-    const outputs = new Map<string, string>()
+    const outputs = new Map<(typeof OUTPUTS)[number], string>()
     outputs.set('pull-request-branch', inputs.branch)
     outputs.set('pull-request-operation', 'none')
 

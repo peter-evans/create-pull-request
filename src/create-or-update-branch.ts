@@ -223,7 +223,13 @@ export async function createOrUpdateBranch(
   if (workingBaseType == WorkingBaseType.Branch) {
     core.info(`Resetting working base branch '${workingBase}'`)
     await git.checkout(workingBase)
-    await git.exec(['reset', '--hard', `${baseRemote}/${workingBase}`])
+    // Without --quiet, Git prints the title of the newest commit
+    await git.exec([
+      'reset',
+      '--hard',
+      '--quiet',
+      `${baseRemote}/${workingBase}`
+    ])
   }
 
   // If the working base is not the base, rebase the temp branch commits

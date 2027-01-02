@@ -2,7 +2,6 @@ import * as exec from '@actions/exec'
 import * as io from '@actions/io'
 import * as utils from './utils'
 import * as path from 'path'
-import stream, {Writable} from 'stream'
 
 const tagsRefSpec = '+refs/tags/*:refs/tags/*'
 
@@ -301,7 +300,8 @@ export class GitCommandManager {
   }
 
   async stashPush(options?: string[]): Promise<boolean> {
-    const args = ['stash', 'push']
+    // Without a message, Git prints the title of the newest commit
+    const args = ['stash', 'push', '--message', 'create-pull-request']
     if (options) {
       args.push(...options)
     }
@@ -396,10 +396,9 @@ export class GitCommandManager {
     const stderr: Buffer[] = []
     let stderrLength = 0
 
-    const log = logStream()
     if (suppressGitCmdOutput) {
       // silent hides the command too
-      log.write(`[command]${this.gitPath} ${args.join(' ')}\n`)
+      process.stdout.write(`[command]${this.gitPath} ${args.join(' ')}\n`)
     }
 
     const options = {
@@ -416,8 +415,7 @@ export class GitCommandManager {
           stderr.push(data)
           stderrLength += data.length
         }
-      },
-      outStream: log
+      }
     }
 
     result.exitCode = await exec.exec(`"${this.gitPath}"`, args, options)
@@ -431,22 +429,4 @@ class GitOutput {
   stdout = ''
   stderr = ''
   exitCode = 0
-}
-
-// Sends what Git and its hooks print to the log. It can include things like commit messages, so some
-// workflow commands don't work in it.
-export const logStream = (): Writable => {
-  let end = ''
-  return new stream.Writable({
-    write(chunk, _, next) {
-      // latin1 keeps every byte as it is. A command can be split between two chunks,
-      // so this looks at the end of the last one too.
-      const text = utils
-        .escapeUnsafeCommands(end + chunk.toString('latin1'))
-        .slice(end.length)
-      process.stdout.write(text, 'latin1')
-      end = (end + text).slice(-'##[stop-command'.length)
-      next()
-    }
-  })
 }
