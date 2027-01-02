@@ -213,7 +213,13 @@ function createOrUpdateBranch(git, commitMessage, base, branch, branchRemoteName
         if (workingBaseType == WorkingBaseType.Branch) {
             core.info(`Resetting working base branch '${workingBase}'`);
             yield git.checkout(workingBase);
-            yield git.exec(['reset', '--hard', `${baseRemote}/${workingBase}`]);
+            // Without --quiet, Git prints the title of the newest commit
+            yield git.exec([
+                'reset',
+                '--hard',
+                '--quiet',
+                `${baseRemote}/${workingBase}`
+            ]);
         }
         // If the working base is not the base, rebase the temp branch commits
         // This will also be true if the working base type is a commit
@@ -393,8 +399,20 @@ const github_helper_1 = __nccwpck_require__(2522);
 const git_command_manager_1 = __nccwpck_require__(4158);
 const git_config_helper_1 = __nccwpck_require__(9640);
 const utils = __importStar(__nccwpck_require__(9277));
+const OUTPUTS = [
+    'pull-request-branch',
+    'pull-request-operation',
+    'pull-request-head-sha',
+    'pull-request-number',
+    'pull-request-url',
+    'pull-request-commits-verified'
+];
 function createPullRequest(inputs) {
     return __awaiter(this, void 0, void 0, function* () {
+        // Keep this before the first Git command, so that every output is set even if the run stops partway.
+        // The ones that are set again later replace these.
+        for (const name of OUTPUTS)
+            core.setOutput(name, '');
         let gitConfigHelper, git;
         try {
             core.startGroup('Prepare git configuration');
@@ -503,8 +521,8 @@ function createPullRequest(inputs) {
                 '-c',
                 `committer.email=${parsedCommitter.email}`
             ]);
-            core.info(utils.escapeCommands(`Configured git committer as '${parsedCommitter.name} <${parsedCommitter.email}>'`));
-            core.info(utils.escapeCommands(`Configured git author as '${parsedAuthor.name} <${parsedAuthor.email}>'`));
+            core.info(`Configured git committer as '${parsedCommitter.name} <${parsedCommitter.email}>'`);
+            core.info(`Configured git author as '${parsedAuthor.name} <${parsedAuthor.email}>'`);
             core.endGroup();
             // Action outputs
             const outputs = new Map();
@@ -667,16 +685,12 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.logStream = exports.GitCommandManager = void 0;
+exports.GitCommandManager = void 0;
 const exec = __importStar(__nccwpck_require__(5236));
 const io = __importStar(__nccwpck_require__(4994));
 const utils = __importStar(__nccwpck_require__(9277));
 const path = __importStar(__nccwpck_require__(6928));
-const stream_1 = __importDefault(__nccwpck_require__(2203));
 const tagsRefSpec = '+refs/tags/*:refs/tags/*';
 class GitCommandManager {
     constructor(workingDirectory, gitPath) {
@@ -917,7 +931,8 @@ class GitCommandManager {
     }
     stashPush(options) {
         return __awaiter(this, void 0, void 0, function* () {
-            const args = ['stash', 'push'];
+            // Without a message, Git prints the title of the newest commit
+            const args = ['stash', 'push', '--message', 'create-pull-request'];
             if (options) {
                 args.push(...options);
             }
@@ -994,10 +1009,9 @@ class GitCommandManager {
             let stdoutLength = 0;
             const stderr = [];
             let stderrLength = 0;
-            const log = (0, exports.logStream)();
             if (suppressGitCmdOutput) {
                 // silent hides the command too
-                log.write(`[command]${this.gitPath} ${args.join(' ')}\n`);
+                process.stdout.write(`[command]${this.gitPath} ${args.join(' ')}\n`);
             }
             const options = {
                 cwd: this.workingDirectory,
@@ -1013,8 +1027,7 @@ class GitCommandManager {
                         stderr.push(data);
                         stderrLength += data.length;
                     }
-                },
-                outStream: log
+                }
             };
             result.exitCode = yield exec.exec(`"${this.gitPath}"`, args, options);
             result.stdout = Buffer.concat(stdout, stdoutLength).toString(encoding);
@@ -1031,24 +1044,6 @@ class GitOutput {
         this.exitCode = 0;
     }
 }
-// Sends what Git and its hooks print to the log. It can include things like commit messages, so some
-// workflow commands don't work in it.
-const logStream = () => {
-    let end = '';
-    return new stream_1.default.Writable({
-        write(chunk, _, next) {
-            // latin1 keeps every byte as it is. A command can be split between two chunks,
-            // so this looks at the end of the last one too.
-            const text = utils
-                .escapeUnsafeCommands(end + chunk.toString('latin1'))
-                .slice(end.length);
-            process.stdout.write(text, 'latin1');
-            end = (end + text).slice(-'##[stop-command'.length);
-            next();
-        }
-    });
-};
-exports.logStream = logStream;
 
 
 /***/ },
@@ -1596,7 +1591,7 @@ class GitHubHelper {
                 const treeObjects = yield Promise.all(commit.changes.map((_a) => __awaiter(this, [_a], void 0, function* ({ path, mode, status, dstSha }) {
                     if (mode === '160000') {
                         // submodule
-                        core.info(`Creating tree object for submodule commit at '${utils.escapeCommands(path)}' with status '${status}'`);
+                        core.info(`Creating tree object for submodule commit at '${path}' with status '${status}'`);
                         return {
                             path,
                             mode,
@@ -1619,7 +1614,7 @@ class GitHubHelper {
                                 throw error;
                             }
                         }
-                        core.info(`Creating tree object for blob at '${utils.escapeCommands(path)}' with status '${status}'`);
+                        core.info(`Creating tree object for blob at '${path}' with status '${status}'`);
                         return {
                             path,
                             mode,
@@ -1990,8 +1985,6 @@ exports.isProxyBypassed = isProxyBypassed;
 exports.secondsSinceEpoch = secondsSinceEpoch;
 exports.randomString = randomString;
 exports.parseDisplayNameEmail = parseDisplayNameEmail;
-exports.escapeCommands = escapeCommands;
-exports.escapeUnsafeCommands = escapeUnsafeCommands;
 exports.fileExistsSync = fileExistsSync;
 exports.readFile = readFile;
 exports.getErrorMessage = getErrorMessage;
@@ -2069,18 +2062,6 @@ function parseDisplayNameEmail(displayNameEmail) {
         name: name,
         email: email
     };
-}
-// Puts a space inside '::' and '##[', so that the runner never takes the text for a workflow command.
-// Use it for anything in the log that comes from somewhere else, such as file names.
-function escapeCommands(text) {
-    return text.replace(/:(?=:)|##(?=\[)/g, '$& ');
-}
-// Breaks only the workflow commands that set outputs, state or the environment, add a problem matcher,
-// or turn commands off.
-// Git hooks can use the others, such as '::error::' and '::add-mask::'. The space goes before the last
-// letter of the name, because the rest of it could already be in the log.
-function escapeUnsafeCommands(text) {
-    return text.replace(/(?:::|##\[)(?:set-outpu(?=t)|save-stat(?=e)|set-en(?=v)|add-pat(?=h)|add-matche(?=r)|stop-command(?=s))/gi, '$& ');
 }
 function fileExistsSync(path) {
     if (!path) {
@@ -35917,14 +35898,6 @@ module.exports = require("os");
 
 "use strict";
 module.exports = require("path");
-
-/***/ },
-
-/***/ 2203
-(module) {
-
-"use strict";
-module.exports = require("stream");
 
 /***/ },
 
